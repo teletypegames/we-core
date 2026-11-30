@@ -66,14 +66,14 @@ class ConfigMigrationTest(unittest.TestCase):
         self.write({"store": {"id": "test"}, "platforms": {
             "c64": {"system": "c64", "kind": "cartridge", "ext": ""},
             "tic80": {"kind": ["cartridge", "html"]},
-            "bevy": {"kind": {"x86_64": "linux_x64", "*": "cartridge"}},
+            "ebitengine": {"kind": {"x86_64": "linux_x64", "*": "cartridge"}},
         }})
         cfg = ws.load_config(self.path, self.defaults)
         self.assertEqual(cfg["platforms"]["c64"]["kind"], "package")
         saved = self.read()["platforms"]
         self.assertEqual(saved["c64"], {"system": "c64", "kind": "package", "ext": ""})
         self.assertEqual(saved["tic80"]["kind"], ["package", "html"])
-        self.assertEqual(saved["bevy"]["kind"], {"x86_64": "linux_x64", "*": "package"})
+        self.assertEqual(saved["ebitengine"]["kind"], {"x86_64": "linux_x64", "*": "package"})
 
     def test_a_current_config_is_not_rewritten(self):
         self.write({"store": {"id": "test"}, "platforms": {"c64": {"kind": "package"}}})
