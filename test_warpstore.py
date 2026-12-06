@@ -1,9 +1,10 @@
-"""Tests of warpstore: the WECP api 6 kind rename and the config migration."""
+"""Tests of warpstore: the WECP envelope (api 8 and 9), the api 6 kind rename and the config migration."""
 
 import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import warpstore as ws
 
@@ -13,6 +14,56 @@ def entry(kind, path="/file/blessingofra/2.0.0/blessingofra-2.0.0.prg"):
     release = {"id": 1, "version": "2.0.0", "assets": [{"kind": kind, "path": path}]}
     return {"software": {"name": "blessingofra", "platform": "c64", "status": "released"},
             "latestRelease": release, "releases": [release]}
+
+
+def envelope(api, softwares, **extra):
+    """A `GET /api/software` answer as a WECP host of that api version sends it."""
+    data = {"api": api, "page": 1, "perPage": 25, "total": len(softwares), "totalPages": 1,
+            "nextPage": None, "softwares": softwares}
+    data.update(extra)
+    return data
+
+
+class WecpEnvelopeTest(unittest.TestCase):
+    """A store reads the catalog of an api 8 and an api 9 host alike: the envelope keeps its shape."""
+
+    CFG = {"store": {"id": "test", "base_url": "https://example.org", "api": {"catalog": "/api/software"}},
+           "behavior": {"timeout": 5}, "catalog": {"statuses": ["released"]},
+           "platforms": {"c64": {"kind": "package", "ext": ""}}}
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.cache = mock.patch.object(ws, "CATALOG_CACHE", os.path.join(self.dir.name, "catalog.json"))
+        self.cache.start()
+
+    def tearDown(self):
+        self.cache.stop()
+        self.dir.cleanup()
+
+    def fetch(self, *pages):
+        """`fetch_catalog` against a host answering with these envelopes, one per request."""
+        bodies = iter(json.dumps(page).encode("utf-8") for page in pages)
+        with mock.patch.object(ws, "http_get", side_effect=lambda cfg, url: (next(bodies), "application/json")):
+            return ws.fetch_catalog(self.CFG)
+
+    def survey(self, catalog):
+        return ws.survey_catalog(self.CFG, catalog, lambda spec, sw: ("c64", {}),
+                                 {"os": "linux", "arch": "x86_64"})
+
+    def test_every_known_api_installs_the_same(self):
+        for api in (8, 9):
+            with self.subTest(api=api):
+                catalog = self.fetch(envelope(api, [entry("package")]))
+                self.assertEqual(catalog["api"], api)
+                games, skipped, unavailable = self.survey(catalog)
+                self.assertEqual([(g["name"], g["kind"]) for g in games], [("blessingofra", "package")])
+                self.assertEqual((skipped, unavailable), ([], []))
+
+    def test_api_9_pages_are_followed(self):
+        catalog = self.fetch(envelope(9, [entry("package")], nextPage=2, totalPages=2),
+                             envelope(9, [entry("package", "/file/other/1.0.0/other-1.0.0.prg")], page=2))
+        self.assertEqual(len(catalog["softwares"]), 2)
+        self.assertIsNone(catalog["nextPage"])
 
 
 class CanonicalKindTest(unittest.TestCase):

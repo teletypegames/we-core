@@ -85,6 +85,11 @@ adapter that only installs needs no change.
 
 ### Fetching the catalog
 
+WECP api up to 9 is supported. The module reads only the `GET /api/software`
+envelope, whose shape is the same in all of them, and does not gate on its `api`
+number. It does not read `GET /api/service`, so the feed descriptors there are no
+concern of a store.
+
 `fetch_catalog` asks the host to filter by `owner_id` and `catalog.statuses` itself
 (`status=released,archived`), and follows `nextPage` if the host pages the answer
 anyway. Both are only a shorter download: `survey_catalog` applies the same filters

@@ -15,6 +15,10 @@ An adapter supplies three things: a `DEFAULT_CONFIG` describing its own host, an
 `accept()` callback deciding which catalog entries that host can run, and the
 code that writes the host's library format. Everything else it calls from here.
 
+It reads WECP api up to 9. The `GET /api/software` envelope has the same shape
+in all of them, and the module does not gate on its `api` number; it never reads
+`GET /api/service`.
+
 Standard library only. The hosts range from a Batocera box (python3, no pip) to
 a desktop, and neither may be asked to install anything.
 """
@@ -30,7 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 
 # Bumped when the on-disk shape of state.json changes. v1 keyed `installed` by
 # bare software name; v2 keys by `<scope>:<name>`.
