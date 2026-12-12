@@ -34,7 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 
 # Bumped when the on-disk shape of state.json changes. v1 keyed `installed` by
 # bare software name; v2 keys by `<scope>:<name>`.
@@ -453,16 +453,54 @@ def resolve_for_host(value, host_info=None):
 # --------------------------------------------------------------------------
 
 
+AUDIENCE_API = 12
+
+
+def listing_rule(cfg):
+    """The listing rule the config names, as query parameters, or None.
+
+    The store never knows the catalog's tags: it passes `catalog.allow` /
+    `catalog.deny` (opaque `tag:value` lists) when the store narrows itself, and
+    otherwise names `catalog.audience`, whose rule the host applies (WECP api 12).
+    A catalog without a status or a category works the same.
+    """
+    catalog = cfg["catalog"]
+    allow = [str(e) for e in catalog.get("allow") or []]
+    deny = [str(e) for e in catalog.get("deny") or []]
+    if allow or deny:
+        rule = {}
+        if allow:
+            rule["allow"] = ",".join(allow)
+        if deny:
+            rule["deny"] = ",".join(deny)
+        return rule
+    audience = catalog.get("audience")
+    if audience:
+        return {"audience": str(audience)}
+    return None
+
+
+def legacy_statuses(cfg):
+    """`catalog.statuses`, the status list an engine before WECP api 12 filtered by."""
+    return [str(s) for s in cfg["catalog"].get("statuses") or []]
+
+
 def catalog_params(cfg):
-    """The filters the server can apply itself. `select_games` applies them again,
-    so a host that predates a parameter and ignores it only sends a longer list."""
+    """The filters the server applies itself.
+
+    A listing rule (`listing_rule`) goes as is; only a config without one sends
+    the old `status=` list. `survey_catalog` filters by status again only on an
+    engine before api 12, which does not know the rule.
+    """
     params = {}
     owner = cfg["catalog"].get("owner_id")
     if owner is not None:
         params["owner_id"] = owner
-    statuses = [str(s) for s in cfg["catalog"].get("statuses") or []]
-    if statuses:
-        params["status"] = ",".join(statuses)
+    rule = listing_rule(cfg)
+    if rule:
+        params.update(rule)
+    elif legacy_statuses(cfg):
+        params["status"] = ",".join(legacy_statuses(cfg))
     return params
 
 
@@ -597,7 +635,9 @@ def survey_catalog(cfg, catalog, accept, host_info=None):
     reported, because to a person looking at a catalog it reads as "not supported here".
     """
     host_info = host_info or host()
-    statuses = {s.lower() for s in cfg["catalog"].get("statuses") or []}
+    statuses = set()
+    if int(catalog.get("api") or 0) < AUDIENCE_API:
+        statuses = {s.lower() for s in legacy_statuses(cfg)}
     only = {n.lower() for n in cfg["catalog"].get("only") or []}
     exclude = {n.lower() for n in cfg["catalog"].get("exclude") or []}
 

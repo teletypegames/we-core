@@ -85,15 +85,22 @@ adapter that only installs needs no change.
 
 ### Fetching the catalog
 
-WECP api up to 9 is supported. The module reads only the `GET /api/software`
-envelope, whose shape is the same in all of them, and does not gate on its `api`
-number. It does not read `GET /api/service`, so the feed descriptors there are no
+WECP api up to 12 is supported. The module reads only the `GET /api/software`
+envelope, whose shape is the same in all of them; its `api` number decides only who
+filters by status (below). It does not read `GET /api/service`, so the feed descriptors there are no
 concern of a store.
 
-`fetch_catalog` asks the host to filter by `owner_id` and `catalog.statuses` itself
-(`status=released,archived`), and follows `nextPage` if the host pages the answer
-anyway. Both are only a shorter download: `survey_catalog` applies the same filters
-again, so a host that ignores a parameter changes nothing.
+`fetch_catalog` asks the host to filter by `owner_id` and by the store's listing
+rule, and follows `nextPage` if the host pages the answer anyway. The store never
+counts on the catalog having a status or a category — another host may have neither:
+
+- `catalog.allow` / `catalog.deny` (`tag:value` lists, passed on unread) when the store
+  narrows itself: `allow=…&deny=…`;
+- else `catalog.audience` (`clients`): the host applies the rule it set for its stores;
+- else, an old config, `catalog.statuses` as `status=released,archived`.
+
+On an engine before api 12, which ignores the rule, `survey_catalog` filters by
+`catalog.statuses` itself as before; from api 12 the status is the server's business.
 
 ## What is in here
 

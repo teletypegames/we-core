@@ -66,6 +66,38 @@ class WecpEnvelopeTest(unittest.TestCase):
         self.assertIsNone(catalog["nextPage"])
 
 
+class ListingRuleTest(unittest.TestCase):
+    """A store names an audience or passes opaque tag lists; it never counts on a status."""
+
+    def cfg(self, **catalog):
+        return {"catalog": catalog, "platforms": {"c64": {"kind": "package", "ext": ""}}}
+
+    def survey(self, cfg, catalog):
+        return ws.survey_catalog(cfg, catalog, lambda spec, sw: ("c64", {}), {"os": "linux", "arch": "x86_64"})
+
+    def test_params_prefer_the_stores_own_lists_then_the_audience_then_the_old_statuses(self):
+        self.assertEqual(ws.catalog_params(self.cfg(audience="clients", allow=["category:game"], deny=["status:demo"])),
+                         {"allow": "category:game", "deny": "status:demo"})
+        self.assertEqual(ws.catalog_params(self.cfg(audience="clients", allow=[], deny=[], statuses=["released"])),
+                         {"audience": "clients"})
+        self.assertEqual(ws.catalog_params(self.cfg(statuses=["released", "archived"])), {"status": "released,archived"})
+        self.assertEqual(ws.catalog_params(self.cfg()), {})
+
+    def test_api_12_leaves_the_status_to_the_server(self):
+        dev = entry("package")
+        dev["software"]["status"] = "development"
+        bare = entry("package", "/file/other/1.0.0/other-1.0.0.prg")
+        bare["software"]["name"] = "other"
+        bare["software"]["status"] = None
+        cfg = self.cfg(audience="clients", statuses=["released"])
+
+        games, _, _ = self.survey(cfg, envelope(12, [dev, bare]))
+        self.assertEqual(sorted(g["name"] for g in games), ["blessingofra", "other"])
+
+        games, _, _ = self.survey(cfg, envelope(11, [dev, bare]))
+        self.assertEqual(games, [])
+
+
 class CanonicalKindTest(unittest.TestCase):
     """`cartridge` (api < 6) and `package` (api 6) are the same kind."""
 
